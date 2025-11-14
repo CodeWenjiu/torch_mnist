@@ -3,7 +3,6 @@ import random
 import struct
 
 import numpy as np
-import torch
 import torchvision
 import torchvision.transforms as transforms
 
@@ -34,10 +33,10 @@ def export_test_image():
     image_uint8 = (image_denormalized * 255).astype(np.uint8)
 
     # Create output directory
-    os.makedirs("./result/static_qua/test_images", exist_ok=True)
+    os.makedirs("./result/test_images", exist_ok=True)
 
     # Export as binary file
-    binary_path = f"./result/static_qua/test_images/test_image_{index:05d}.bin"
+    binary_path = f"./result/test_images/test_image_{index:05d}.bin"
     with open(binary_path, "wb") as f:
         # Write image dimensions (28x28)
         f.write(struct.pack("II", 28, 28))
@@ -49,7 +48,7 @@ def export_test_image():
                 f.write(struct.pack("B", image_uint8[row, col]))
 
     # Export as text file for verification
-    text_path = f"./result/static_qua/test_images/test_image_{index:05d}.txt"
+    text_path = f"./result/test_images/test_image_{index:05d}.txt"
     with open(text_path, "w") as f:
         f.write(f"Image Index: {index}\n")
         f.write(f"True Label: {true_label}\n")

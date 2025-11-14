@@ -37,19 +37,12 @@
 #define FC2_OUTPUT 128
 #define OUTPUT_SIZE 10
 
-// Quantization scales (from training)
-#define FC1_SCALE 0.003383f
-#define FC2_SCALE 0.003464f
-#define FC3_SCALE 0.003609f
-
 // Fixed-point arithmetic (Q16 format)
 #define Q16_SHIFT 16
 #define Q16_MULTIPLIER (1 << Q16_SHIFT)
 
-// Convert scales to fixed-point Q16 format
-#define FC1_SCALE_Q16 ((int32_t)(FC1_SCALE * Q16_MULTIPLIER))
-#define FC2_SCALE_Q16 ((int32_t)(FC2_SCALE * Q16_MULTIPLIER))
-#define FC3_SCALE_Q16 ((int32_t)(FC3_SCALE * Q16_MULTIPLIER))
+// Macro to convert float scale to Q16 fixed-point
+#define SCALE_TO_Q16(scale) ((int32_t)((scale) * Q16_MULTIPLIER))
 
 /**
  * Read binary weight file with shape and scale information
@@ -237,12 +230,15 @@ void int32_to_int8_with_scaling(const int32_t* input, int8_t* output, int size) 
 int argmax_int32(const int32_t* data, int size) {
     int max_idx = 0;
     int32_t max_val = data[0];
-    for (int i = 1; i < size; i++) {
+    printf("Value: ");
+    for (int i = 0; i < size; i++) {
+        printf("%d, ", data[i]);
         if (data[i] > max_val) {
             max_val = data[i];
             max_idx = i;
         }
     }
+    printf("\n");
     return max_idx;
 }
 
@@ -277,7 +273,10 @@ void print_image_ascii(const uint8_t* image_data) {
 int mnist_inference_pure_int8(const int8_t fc1_weights[FC1_OUTPUT][INPUT_SIZE],
                              const int8_t fc2_weights[FC2_OUTPUT][FC1_OUTPUT],
                              const int8_t fc3_weights[OUTPUT_SIZE][FC2_OUTPUT],
-                             const uint8_t* input_image) {
+                             const uint8_t* input_image,
+                             int32_t fc1_scale_q16,
+                             int32_t fc2_scale_q16,
+                             int32_t fc3_scale_q16) {
     // Step 1: Normalize input from UINT8 to INT8 [-128, 127] range
     int8_t normalized_input[INPUT_SIZE];
     normalize_input_pure_int8(input_image, normalized_input, INPUT_SIZE);
@@ -285,7 +284,7 @@ int mnist_inference_pure_int8(const int8_t fc1_weights[FC1_OUTPUT][INPUT_SIZE],
     // Step 2: Layer 1 - fc1
     int32_t fc1_output[FC1_OUTPUT];
     int8_matmul_symmetric((const int8_t*)fc1_weights, normalized_input, fc1_output,
-                         FC1_OUTPUT, INPUT_SIZE, FC1_SCALE_Q16);
+                         FC1_OUTPUT, INPUT_SIZE, fc1_scale_q16);
 
     // Convert to INT8 for activation
     int8_t fc1_activations[FC1_OUTPUT];
@@ -297,7 +296,7 @@ int mnist_inference_pure_int8(const int8_t fc1_weights[FC1_OUTPUT][INPUT_SIZE],
     // Step 3: Layer 2 - fc2
     int32_t fc2_output[FC2_OUTPUT];
     int8_matmul_symmetric((const int8_t*)fc2_weights, fc1_activations, fc2_output,
-                         FC2_OUTPUT, FC1_OUTPUT, FC2_SCALE_Q16);
+                         FC2_OUTPUT, FC1_OUTPUT, fc2_scale_q16);
 
     // Convert to INT8 for activation
     int8_t fc2_activations[FC2_OUTPUT];
@@ -309,7 +308,7 @@ int mnist_inference_pure_int8(const int8_t fc1_weights[FC1_OUTPUT][INPUT_SIZE],
     // Step 4: Layer 3 - fc3 (output layer)
     int32_t final_output[OUTPUT_SIZE];
     int8_matmul_symmetric((const int8_t*)fc3_weights, fc2_activations, final_output,
-                         OUTPUT_SIZE, FC2_OUTPUT, FC3_SCALE_Q16);
+                         OUTPUT_SIZE, FC2_OUTPUT, fc3_scale_q16);
 
     // Find predicted digit (argmax)
     return argmax_int32(final_output, OUTPUT_SIZE);
@@ -321,9 +320,6 @@ int main() {
 
     // Print quantization information
     printf("Quantization Configuration:\n");
-    printf("  FC1_SCALE: %.6f -> Q16: %d\n", FC1_SCALE, FC1_SCALE_Q16);
-    printf("  FC2_SCALE: %.6f -> Q16: %d\n", FC2_SCALE, FC2_SCALE_Q16);
-    printf("  FC3_SCALE: %.6f -> Q16: %d\n", FC3_SCALE, FC3_SCALE_Q16);
     printf("  Fixed-point format: Q%d\n\n", Q16_SHIFT);
 
     // Load weights
@@ -339,9 +335,9 @@ int main() {
 
     float fc1_scale, fc2_scale, fc3_scale;
 
-    if (read_weight_binary("fc1_weight.bin", (int8_t*)fc1_weights, &fc1_rows, &fc1_cols, &fc1_scale) != 0 ||
-        read_weight_binary("fc2_weight.bin", (int8_t*)fc2_weights, &fc2_rows, &fc2_cols, &fc2_scale) != 0 ||
-        read_weight_binary("fc3_weight.bin", (int8_t*)fc3_weights, &fc3_rows, &fc3_cols, &fc3_scale) != 0) {
+    if (read_weight_binary("../result/model/fc1_weight.bin", (int8_t*)fc1_weights, &fc1_rows, &fc1_cols, &fc1_scale) != 0 ||
+        read_weight_binary("../result/model/fc2_weight.bin", (int8_t*)fc2_weights, &fc2_rows, &fc2_cols, &fc2_scale) != 0 ||
+        read_weight_binary("../result/model/fc3_weight.bin", (int8_t*)fc3_weights, &fc3_rows, &fc3_cols, &fc3_scale) != 0) {
         printf("Failed to load model weights\n");
         return 1;
     }
@@ -351,15 +347,23 @@ int main() {
     printf("FC2: %dx%d, scale: %.6f\n", fc2_rows, fc2_cols, fc2_scale);
     printf("FC3: %dx%d, scale: %.6f\n\n", fc3_rows, fc3_cols, fc3_scale);
 
+    // Convert scales to Q16 fixed-point format
+    int32_t fc1_scale_q16 = SCALE_TO_Q16(fc1_scale);
+    int32_t fc2_scale_q16 = SCALE_TO_Q16(fc2_scale);
+    int32_t fc3_scale_q16 = SCALE_TO_Q16(fc3_scale);
+
+    // Print quantization information
+    printf("Quantization Scales (Fixed Point):\n");
+    printf("  FC1_SCALE: %.6f -> Q16: %d\n", fc1_scale, fc1_scale_q16);
+    printf("  FC2_SCALE: %.6f -> Q16: %d\n", fc2_scale, fc2_scale_q16);
+    printf("  FC3_SCALE: %.6f -> Q16: %d\n", fc3_scale, fc3_scale_q16);
+    printf("\n");
+
     // Test images
     const char* test_images[] = {
-        "../static_qua/test_images/test_image_05142.bin",  // Label: 8
-        "../static_qua/test_images/test_image_05733.bin",  // Label: 2
-        "../static_qua/test_images/test_image_04003.bin",  // Label: 6
-        "../static_qua/test_images/test_image_04218.bin",  // Label: 8
-        "../static_qua/test_images/test_image_02277.bin",  // Label: 1
-        "../static_qua/test_images/test_image_04218.bin",  // Label: 8
-        "../static_qua/test_images/test_image_06639.bin"   // Label: 6
+        "../result/test_images/test_image_02210.bin",
+        "../result/test_images/test_image_09109.bin",
+        "../result/test_images/test_image_09213.bin",
     };
 
     int total_images = sizeof(test_images) / sizeof(test_images[0]);
@@ -382,9 +386,10 @@ int main() {
 
         printf("True label: %d\n", true_label);
 
-        // Run pure INT8 inference
+        // Run pure INT8 inference with dynamic scales
         int predicted_digit = mnist_inference_pure_int8(
-            fc1_weights, fc2_weights, fc3_weights, image_data
+            fc1_weights, fc2_weights, fc3_weights, image_data,
+            fc1_scale_q16, fc2_scale_q16, fc3_scale_q16
         );
 
         printf("Predicted:  %d\n", predicted_digit);

@@ -16,9 +16,20 @@ _default:
 train:
     @uv run src/train.py
 
-# Train pure INT8 quantizable model (no bias, ReLU6 activations)
-train-int8:
-    @uv run src/train_int_quantizable.py
+# Quantization & Export Commands
+# ------------------------------
+
+# Export model weights to binary format for C deployment
+export-binary:
+    @uv run src/export_binary.py
+
+# Export MNIST test images to binary format
+export-test-images:
+    @uv run src/export_test_image.py
+
+# Generate comprehensive test datasets
+generate-test-set:
+    @uv run src/generate_comprehensive_test_images.py
 
 # Testing Commands
 # ----------------
@@ -34,29 +45,6 @@ test-python:
 # Run comprehensive testing across multiple datasets
 test-comprehensive:
     @uv run src/test_comprehensive_python.py
-
-# Quantization & Export Commands
-# ------------------------------
-
-# Run general quantization utilities and analysis
-quantize:
-    @uv run src/quantize.py
-
-# Apply static quantization with calibration
-quantize-static:
-    @uv run src/quantize_static.py
-
-# Export model weights to binary format for C deployment
-export-binary:
-    @uv run src/export_binary.py
-
-# Export MNIST test images to binary format
-export-test-images:
-    @uv run src/export_test_image.py
-
-# Generate comprehensive test datasets
-generate-test-set:
-    @uv run src/generate_comprehensive_test_images.py
 
 # Pure INT8 Deployment Pipeline
 # -----------------------------
