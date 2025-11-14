@@ -52,6 +52,10 @@ run-c:
     @echo "Running pure INT8 C implementation..."
     @cd bare; ./mnist_pure_int8
 
+# Run Rust example
+run:
+    @just mnist/run
+
 # Development & Utility Commands
 # ------------------------------
 
