@@ -1,4 +1,13 @@
 set shell := ["nu", "-c"]
 
-run:
-    @uv run main.py
+train:
+    @uv run src/main.py train
+
+inference:
+    @uv run src/main.py inference
+
+evaluate:
+    @uv run src/main.py evaluate
+
+retrain:
+    @uv run src/main.py retrain
