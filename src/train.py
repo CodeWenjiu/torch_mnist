@@ -1,3 +1,4 @@
+import glob
 import os
 
 import numpy as np
@@ -173,15 +174,26 @@ def train_model_qat(model, train_loader, test_loader, device, num_epochs=10):
     return model
 
 
-def train_model_standard(model, train_loader, test_loader, device, num_epochs=10):
-    """Standard training without quantization simulation"""
+def train_model_standard_with_resume(
+    model,
+    train_loader,
+    test_loader,
+    device,
+    optimizer,
+    start_epoch=0,
+    num_epochs=10,
+    resume=False,
+):
+    """Standard training without quantization simulation with resume support"""
     criterion = nn.CrossEntropyLoss()
-    optimizer = optim.Adam(model.parameters(), lr=0.001, weight_decay=1e-4)
     scheduler = optim.lr_scheduler.StepLR(optimizer, step_size=5, gamma=0.5)
 
-    print("Starting Standard Training...")
+    if resume:
+        print("Resuming Standard Training...")
+    else:
+        print("Starting Standard Training...")
 
-    for epoch in range(num_epochs):
+    for epoch in range(start_epoch, num_epochs):
         model.train()
         running_loss = 0.0
         correct = 0
@@ -203,6 +215,11 @@ def train_model_standard(model, train_loader, test_loader, device, num_epochs=10
             total += labels.size(0)
             correct += predicted.eq(labels).sum().item()
 
+            if batch_idx % 100 == 0:
+                print(
+                    f"Epoch: {epoch + 1}, Batch: {batch_idx}, Loss: {loss.item():.4f}"
+                )
+
         # Calculate training accuracy
         train_acc = 100.0 * correct / total
 
@@ -211,12 +228,96 @@ def train_model_standard(model, train_loader, test_loader, device, num_epochs=10
 
         scheduler.step()
 
+        avg_loss = running_loss / len(train_loader)
         print(
             f"Epoch [{epoch + 1}/{num_epochs}], "
-            f"Loss: {running_loss / len(train_loader):.4f}, "
+            f"Loss: {avg_loss:.4f}, "
             f"Train Acc: {train_acc:.2f}%, "
-            f"Test Acc: {test_acc:.2f}%"
+            f"Test Acc: {test_acc:.2f}%, "
+            f"LR: {scheduler.get_last_lr()[0]:.6f}"
         )
+
+        # Save checkpoint every 5 epochs
+        if (epoch + 1) % 5 == 0:
+            checkpoint_path = save_checkpoint(
+                model, optimizer, epoch + 1, test_acc, avg_loss
+            )
+            print(f"Checkpoint saved: {checkpoint_path}")
+
+    return model
+
+
+def train_model_qat_with_resume(
+    model,
+    train_loader,
+    test_loader,
+    device,
+    optimizer,
+    start_epoch=0,
+    num_epochs=10,
+    resume=False,
+):
+    """Train model with quantization-aware training with resume support"""
+    criterion = nn.CrossEntropyLoss()
+    scheduler = optim.lr_scheduler.StepLR(optimizer, step_size=5, gamma=0.5)
+
+    trainer = QuantizationAwareTrainer(model, device)
+
+    if resume:
+        print("Resuming Quantization-Aware Training...")
+    else:
+        print("Starting Quantization-Aware Training...")
+
+    for epoch in range(start_epoch, num_epochs):
+        model.train()
+        running_loss = 0.0
+        correct = 0
+        total = 0
+
+        for batch_idx, (images, labels) in enumerate(train_loader):
+            images, labels = images.to(device), labels.to(device)
+
+            optimizer.zero_grad()
+
+            # Use fake quantization during training
+            outputs = trainer.forward_with_fake_quant(images)
+            loss = criterion(outputs, labels)
+            loss.backward()
+            optimizer.step()
+
+            running_loss += loss.item()
+            _, predicted = outputs.max(1)
+            total += labels.size(0)
+            correct += predicted.eq(labels).sum().item()
+
+            if batch_idx % 100 == 0:
+                print(
+                    f"Epoch: {epoch + 1}, Batch: {batch_idx}, Loss: {loss.item():.4f}"
+                )
+
+        # Calculate training accuracy
+        train_acc = 100.0 * correct / total
+
+        # Evaluate on test set
+        test_acc = evaluate_model(model, test_loader, device)
+
+        scheduler.step()
+
+        avg_loss = running_loss / len(train_loader)
+        print(
+            f"Epoch [{epoch + 1}/{num_epochs}], "
+            f"Loss: {avg_loss:.4f}, "
+            f"Train Acc: {train_acc:.2f}%, "
+            f"Test Acc: {test_acc:.2f}%, "
+            f"LR: {scheduler.get_last_lr()[0]:.6f}"
+        )
+
+        # Save checkpoint every 5 epochs
+        if (epoch + 1) % 5 == 0:
+            checkpoint_path = save_checkpoint(
+                model, optimizer, epoch + 1, test_acc, avg_loss
+            )
+            print(f"Checkpoint saved: {checkpoint_path}")
 
     return model
 
@@ -340,13 +441,88 @@ def export_for_c_implementation(model, output_dir="./result/model"):
     return weights_int8, scales
 
 
+def check_existing_models(model_dir="./result/model"):
+    """Check for existing trained models"""
+    # Get the directory of this file and resolve relative to project root
+    current_dir = os.path.dirname(os.path.abspath(__file__))
+    project_root = os.path.dirname(current_dir)
+    abs_model_dir = os.path.join(project_root, model_dir)
+
+    model_files = glob.glob(os.path.join(abs_model_dir, "*.pth"))
+    checkpoint_files = glob.glob(os.path.join(abs_model_dir, "checkpoint_*.pth"))
+
+    existing_models = []
+    if os.path.exists(os.path.join(abs_model_dir, "model.pth")):
+        existing_models.append("model.pth (latest)")
+
+    for checkpoint in checkpoint_files:
+        # Extract epoch number from filename
+        filename = os.path.basename(checkpoint)
+        epoch_num = filename.replace("checkpoint_", "").replace(".pth", "")
+        existing_models.append(f"{filename} (epoch {epoch_num})")
+
+    return existing_models
+
+
+def load_model_and_optimizer(model_path, model, optimizer=None, device="cpu"):
+    """Load model state and optionally optimizer state"""
+    # Resolve relative paths relative to project root
+    if not os.path.isabs(model_path):
+        current_dir = os.path.dirname(os.path.abspath(__file__))
+        project_root = os.path.dirname(current_dir)
+        model_path = os.path.join(project_root, model_path)
+
+    checkpoint = torch.load(model_path, map_location=device)
+    model.load_state_dict(checkpoint["model_state_dict"])
+
+    if optimizer is not None and "optimizer_state_dict" in checkpoint:
+        optimizer.load_state_dict(checkpoint["optimizer_state_dict"])
+
+    epoch = checkpoint.get("epoch", 0)
+    accuracy = checkpoint.get("accuracy", 0.0)
+    loss = checkpoint.get("loss", 0.0)
+
+    return epoch, accuracy, loss
+
+
+def save_checkpoint(
+    model, optimizer, epoch, accuracy, loss, model_dir="./result/model"
+):
+    """Save training checkpoint"""
+    # Resolve relative paths relative to project root
+    if not os.path.isabs(model_dir):
+        current_dir = os.path.dirname(os.path.abspath(__file__))
+        project_root = os.path.dirname(current_dir)
+        model_dir = os.path.join(project_root, model_dir)
+
+    os.makedirs(model_dir, exist_ok=True)
+
+    checkpoint = {
+        "epoch": epoch,
+        "model_state_dict": model.state_dict(),
+        "optimizer_state_dict": optimizer.state_dict(),
+        "accuracy": accuracy,
+        "loss": loss,
+    }
+
+    checkpoint_path = os.path.join(model_dir, f"checkpoint_{epoch}.pth")
+    torch.save(checkpoint, checkpoint_path)
+    return checkpoint_path
+
+
 def main():
     """Main function for training truly INT-quantizable model"""
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"Using device: {device}")
 
     # Create output directory
-    os.makedirs("./result/model", exist_ok=True)
+    current_dir = os.path.dirname(os.path.abspath(__file__))
+    project_root = os.path.dirname(current_dir)
+    model_dir = os.path.join(project_root, "result/model")
+    os.makedirs(model_dir, exist_ok=True)
+
+    # Check for existing models
+    existing_models = check_existing_models()
 
     # Load datasets
     print("Loading MNIST datasets...")
@@ -362,6 +538,54 @@ def main():
     model = IntQuantizableMNISTModel().to(device)
     print(f"Model parameters: {sum(p.numel() for p in model.parameters())}")
 
+    # Check for existing models and offer to resume training
+    start_epoch = 0
+    if existing_models:
+        print("\n" + "=" * 60)
+        print("EXISTING MODELS FOUND")
+        print("=" * 60)
+        for i, model_file in enumerate(existing_models, 1):
+            print(f"{i}. {model_file}")
+        print(f"{len(existing_models) + 1}. Start new training")
+
+        try:
+            choice = input(f"\nSelect option (1-{len(existing_models) + 1}): ").strip()
+        except EOFError:
+            # Handle non-interactive environment (e.g., just command)
+            print("\nNon-interactive environment detected. Starting new training...")
+            choice = str(len(existing_models) + 1)
+
+        if choice.isdigit() and 1 <= int(choice) <= len(existing_models):
+            selected_model = existing_models[int(choice) - 1]
+            model_filename = selected_model.split(" (")[0]  # Extract filename
+
+            current_dir = os.path.dirname(os.path.abspath(__file__))
+            project_root = os.path.dirname(current_dir)
+            model_path = os.path.join(project_root, "result/model", model_filename)
+            print(f"Loading model from: {model_path}")
+
+            # Create optimizer to load its state if available
+            optimizer = optim.Adam(model.parameters(), lr=0.001, weight_decay=1e-4)
+
+            start_epoch, loaded_accuracy, loaded_loss = load_model_and_optimizer(
+                model_path, model, optimizer, device
+            )
+
+            print(f"Resuming from epoch {start_epoch}")
+            print(f"Previous accuracy: {loaded_accuracy:.2f}%")
+            print(f"Previous loss: {loaded_loss:.4f}")
+
+            # Set up training with loaded optimizer
+            resume_training = True
+        else:
+            print("Starting new training...")
+            resume_training = False
+            optimizer = optim.Adam(model.parameters(), lr=0.001, weight_decay=1e-4)
+    else:
+        print("No existing models found. Starting new training...")
+        resume_training = False
+        optimizer = optim.Adam(model.parameters(), lr=0.001, weight_decay=1e-4)
+
     # Train model (choose one method)
     print("\n" + "=" * 60)
     print("TRAINING STRATEGY SELECTION")
@@ -370,15 +594,36 @@ def main():
     print("2. Quantization-Aware Training (slower, better quantization robustness)")
 
     # Default to standard training (no user input required)
-    choice = "1"
+    try:
+        choice = input("Select training method (1 or 2): ").strip()
+    except EOFError:
+        # Handle non-interactive environment
+        print("Non-interactive environment detected. Using standard training (1)")
+        choice = "1"
 
     if choice == "2":
         print("\nUsing Quantization-Aware Training...")
-        model = train_model_qat(model, train_loader, test_loader, device, num_epochs=10)
+        model = train_model_qat_with_resume(
+            model,
+            train_loader,
+            test_loader,
+            device,
+            optimizer,
+            start_epoch=start_epoch,
+            num_epochs=start_epoch + 10 if resume_training else 10,
+            resume=resume_training,
+        )
     else:
         print("\nUsing Standard Training...")
-        model = train_model_standard(
-            model, train_loader, test_loader, device, num_epochs=10
+        model = train_model_standard_with_resume(
+            model,
+            train_loader,
+            test_loader,
+            device,
+            optimizer,
+            start_epoch=start_epoch,
+            num_epochs=start_epoch + 10 if resume_training else 10,
+            resume=resume_training,
         )
 
     # Final evaluation
@@ -394,9 +639,17 @@ def main():
     print("=" * 60)
     weights_int8, scales = export_for_c_implementation(model)
 
-    # Save PyTorch model
-    model_path = "./result/model/model.pth"
-    torch.save(model.state_dict(), model_path)
+    # Save PyTorch model with full training state
+    current_dir = os.path.dirname(os.path.abspath(__file__))
+    projectdel_path = "./result/model/model.pth"
+    full_checkpoint = {
+        "epoch": start_epoch + 10 if resume_training else 10,  # Final epoch
+        "model_state_dict": model.state_dict(),
+        "optimizer_state_dict": optimizer.state_dict(),
+        "accuracy": final_accuracy,
+        "loss": 0.0,  # Placeholder, actual loss not tracked here
+    }
+    torch.save(full_checkpoint, model_path)
     print(f"\nPyTorch model saved: {model_path}")
 
     print("\n🎉 True INT-quantizable model training completed!")
