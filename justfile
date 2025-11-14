@@ -56,6 +56,20 @@ run-c:
 run:
     @just mnist/run
 
+# Rust Implementation Commands
+# ----------------------------
+
+# Run the pure INT8 Rust implementation
+run-rust:
+    @echo "Running pure INT8 Rust implementation..."
+    @cd mnist; cargo run
+
+# Build the Rust implementation
+build-rust:
+    @echo "Building Rust implementation..."
+    @cd mnist; cargo build --release
+    @echo "✅ Rust implementation built: mnist/target/release/mnist.exe"
+
 # Development & Utility Commands
 # ------------------------------
 
