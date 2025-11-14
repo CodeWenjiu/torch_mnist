@@ -35,14 +35,6 @@ def retrain_command(additional_epochs=5):
     retrain_model(additional_epochs=additional_epochs)
 
 
-def quantize_command():
-    """Handle quantize command"""
-    print("Starting MNIST model quantization to INT8...")
-    from quantize import main as quantize_main
-
-    quantize_main()
-
-
 def main():
     parser = argparse.ArgumentParser(description="MNIST Handwritten Digit Recognition")
     parser.add_argument(
@@ -89,8 +81,6 @@ def main():
         evaluate_command()
     elif args.mode == "retrain":
         retrain_command(additional_epochs=args.epochs)
-    elif args.mode == "quantize":
-        quantize_command()
 
 
 if __name__ == "__main__":

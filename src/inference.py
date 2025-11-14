@@ -1,3 +1,4 @@
+import os
 import random
 
 import matplotlib.pyplot as plt
@@ -5,6 +6,16 @@ import torch
 import torch.nn as nn
 import torchvision
 import torchvision.transforms as transforms
+
+
+def get_model_dir():
+    """Get the model directory path"""
+    return os.path.join("result", "model")
+
+
+def get_data_dir():
+    """Get the data directory path"""
+    return os.path.join("result", "data")
 
 
 class MNISTModel(nn.Module):
@@ -25,7 +36,7 @@ class MNISTModel(nn.Module):
         return x
 
 
-def load_model(model_path="./result/mnist_model.pth"):
+def load_model(model_path="./result/model/mnist_model.pth"):
     """Load the trained model"""
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model = MNISTModel().to(device)
@@ -181,7 +192,7 @@ def main():
 
     except FileNotFoundError:
         print(
-            "Error: Model file './result/mnist_model.pth' not found. Please train the model first."
+            "Error: Model file './result/model/mnist_model.pth' not found. Please train the model first."
         )
     except Exception as e:
         print(f"Error during inference: {e}")

@@ -16,7 +16,7 @@ def debug_quantized_model(model_path="./result/mnist_model_int8.pth"):
 
             # Check for quantized linear layers
             if hasattr(module, "_packed_params"):
-                print(f"  Has _packed_params: True")
+                print("  Has _packed_params: True")
                 packed_params = module._packed_params
                 print(f"  Packed params type: {type(packed_params)}")
 

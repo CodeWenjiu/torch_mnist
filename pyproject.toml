@@ -14,7 +14,6 @@ mnist-train = "src.main:main"
 mnist-inference = "src.main:main"
 mnist-evaluate = "src.main:main"
 mnist-retrain = "src.main:main"
-mnist-quantize = "src.main:main"
 
 [tool.uv.sources]
 torch = [

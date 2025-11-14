@@ -5,6 +5,7 @@ import torch.nn as nn
 import torchvision
 import torchvision.transforms as transforms
 from torch.utils.data import DataLoader
+from torchvision.datasets.vision import os
 
 
 class MNISTModel(nn.Module):
@@ -25,7 +26,7 @@ class MNISTModel(nn.Module):
         return x
 
 
-def load_model(model_path="./result/mnist_model.pth"):
+def load_model(model_path="./result/model/mnist_model.pth"):
     """Load the trained model"""
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model = MNISTModel().to(device)
@@ -283,25 +284,29 @@ def main():
 
         # Confusion matrix
         fig1 = plot_confusion_matrix(metrics["confusion_matrix"])
-        fig1.savefig("./result/confusion_matrix.png")
-        print("Saved confusion matrix to './result/confusion_matrix.png'")
+        os.makedirs("./result/model", exist_ok=True)
+
+        fig1.savefig("./result/model/confusion_matrix.png")
+        print("Saved confusion matrix to './result/model/confusion_matrix.png'")
 
         # Class accuracy
         fig2 = plot_class_accuracy(metrics["class_accuracy"])
-        fig2.savefig("./result/class_accuracy.png")
-        print("Saved class accuracy to './result/class_accuracy.png'")
+        fig2.savefig("./result/model/class_accuracy.png")
+        print("Saved class accuracy to './result/model/class_accuracy.png'")
 
         # Confidence distribution
         correct_mask = predictions == labels
         fig3 = plot_confidence_distribution(confidences, correct_mask)
-        fig3.savefig("./result/confidence_distribution.png")
-        print("Saved confidence distribution to './result/confidence_distribution.png'")
+        fig3.savefig("./result/model/confidence_distribution.png")
+        print(
+            "Saved confidence distribution to './result/model/confidence_distribution.png'"
+        )
 
         print("\nEvaluation completed!")
 
     except FileNotFoundError:
         print(
-            "Error: Model file './result/mnist_model.pth' not found. Please train the model first."
+            "Error: Model file './result/model/mnist_model.pth' not found. Please train the model first."
         )
     except Exception as e:
         print(f"Error during evaluation: {e}")

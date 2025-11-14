@@ -10,11 +10,14 @@ def create_final_summary():
 
     # Read file sizes with proper path handling
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    result_dir = os.path.join(base_dir, "result")
 
-    fp32_path = os.path.join(result_dir, "mnist_model.pth")
-    dynamic_path = os.path.join(result_dir, "mnist_model_int8.pth")
-    static_path = os.path.join(result_dir, "mnist_model_static_int8.pth")
+    fp32_path = os.path.join(base_dir, "result", "model", "mnist_model.pth")
+    dynamic_path = os.path.join(
+        base_dir, "result", "dynamic_qua", "mnist_model_int8.pth"
+    )
+    static_path = os.path.join(
+        base_dir, "result", "static_qua", "mnist_model_static_int8.pth"
+    )
 
     # Check if files exist
     if not os.path.exists(fp32_path):
@@ -102,10 +105,14 @@ def create_final_summary():
     print("• ✅ Models ready for deployment")
     print("• ✅ Full quantization pipeline implemented")
 
-    print(f"\n📁 Generated Models:")
-    print(f"   • FP32: {fp32_path} ({fp32_size / 1024:.2f} KB)")
-    print(f"   • Dynamic INT8: {dynamic_path} ({dynamic_size / 1024:.2f} KB)")
-    print(f"   • Static INT8: {static_path} ({static_size / 1024:.2f} KB)")
+    print("\n📁 Generated Models:")
+    print(f"   • FP32: result/model/mnist_model.pth ({fp32_size / 1024:.2f} KB)")
+    print(
+        f"   • Dynamic INT8: result/dynamic_qua/mnist_model_int8.pth ({dynamic_size / 1024:.2f} KB)"
+    )
+    print(
+        f"   • Static INT8: result/static_qua/mnist_model_static_int8.pth ({static_size / 1024:.2f} KB)"
+    )
 
 
 if __name__ == "__main__":

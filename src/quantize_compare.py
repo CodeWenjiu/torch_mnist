@@ -8,6 +8,26 @@ import torchvision.transforms as transforms
 from torch.utils.data import DataLoader
 
 
+def get_model_dir():
+    """Get the model directory path"""
+    return os.path.join("result", "model")
+
+
+def get_dynamic_qua_dir():
+    """Get the dynamic quantization directory path"""
+    return os.path.join("result", "dynamic_qua")
+
+
+def get_static_qua_dir():
+    """Get the static quantization directory path"""
+    return os.path.join("result", "static_qua")
+
+
+def get_data_dir():
+    """Get the data directory path"""
+    return os.path.join("result", "data")
+
+
 class MNISTModel(nn.Module):
     def __init__(self):
         super(MNISTModel, self).__init__()
@@ -50,11 +70,7 @@ class QuantizedMNISTModel(nn.Module):
         return x
 
 
-def load_model(model_path=None):
-    """Load the trained model"""
-    if model_path is None:
-        base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        model_path = os.path.join(base_dir, "result", "mnist_model.pth")
+def load_model(model_path="./result/model/mnist_model.pth"):
     """Load the trained model"""
     device = torch.device("cpu")  # Force CPU for quantization compatibility
     model = MNISTModel().to(device)
@@ -69,11 +85,8 @@ def load_test_dataset():
         [transforms.ToTensor(), transforms.Normalize((0.1307,), (0.3081,))]
     )
 
-    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    data_dir = os.path.join(base_dir, "result", "data")
-
     test_dataset = torchvision.datasets.MNIST(
-        root=data_dir, train=False, download=True, transform=transform
+        root="./result/data", train=False, download=True, transform=transform
     )
     return test_dataset
 
@@ -84,12 +97,9 @@ def load_calibration_dataset(num_samples=1000):
         [transforms.ToTensor(), transforms.Normalize((0.1307,), (0.3081,))]
     )
 
-    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    data_dir = os.path.join(base_dir, "result", "data")
-
     # Use training data for calibration
     calibration_dataset = torchvision.datasets.MNIST(
-        root=data_dir, train=True, download=True, transform=transform
+        root="./result/data", train=True, download=True, transform=transform
     )
 
     # Take a subset for calibration
@@ -166,11 +176,8 @@ def evaluate_model(model, test_loader, device):
 def compare_model_sizes(model_fp32, model_quantized):
     """Compare model sizes before and after quantization"""
     # Save models to temporary files to compare sizes
-    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    result_dir = os.path.join(base_dir, "result")
-
-    fp32_path = os.path.join(result_dir, "temp_fp32.pth")
-    quantized_path = os.path.join(result_dir, "temp_quantized.pth")
+    fp32_path = "./result/dynamic_qua/temp_fp32.pth"
+    quantized_path = "./result/dynamic_qua/temp_quantized.pth"
 
     torch.save(model_fp32.state_dict(), fp32_path)
     torch.save(model_quantized.state_dict(), quantized_path)
@@ -427,12 +434,11 @@ def main():
 
         # Save quantized models
         print("\n4. Saving quantized models...")
-        base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        result_dir = os.path.join(base_dir, "result")
-        os.makedirs(result_dir, exist_ok=True)
+        os.makedirs("./result/dynamic_qua", exist_ok=True)
+        os.makedirs("./result/static_qua", exist_ok=True)
 
-        dynamic_model_path = os.path.join(result_dir, "mnist_model_dynamic_int8.pth")
-        static_model_path = os.path.join(result_dir, "mnist_model_static_int8.pth")
+        dynamic_model_path = "./result/dynamic_qua/mnist_model_dynamic_int8.pth"
+        static_model_path = "./result/static_qua/mnist_model_static_int8.pth"
 
         torch.save(model_dynamic.state_dict(), dynamic_model_path)
         torch.save(model_static.state_dict(), static_model_path)
@@ -470,7 +476,7 @@ def main():
 
     except FileNotFoundError:
         print(
-            "Error: Model file not found. Please train the model first (run 'just train')."
+            "Error: Model file './result/model/mnist_model.pth' not found. Please train the model first."
         )
     except Exception as e:
         print(f"Error during quantization comparison: {e}")

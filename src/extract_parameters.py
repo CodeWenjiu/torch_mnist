@@ -5,7 +5,9 @@ import numpy as np
 import torch
 
 
-def extract_quantized_parameters(model_path="./result/mnist_model_int8.pth"):
+def extract_quantized_parameters(
+    model_path="./result/static_qua/mnist_model_static_int8.pth",
+):
     """
     Extract quantized model parameters for embedded system deployment
     Handles PyTorch dynamic quantization
@@ -35,7 +37,7 @@ def extract_quantized_parameters(model_path="./result/mnist_model_int8.pth"):
                 weight_zero_point = weight_tensor.q_zero_point()
 
                 # Get INT8 representation
-                weight_int8 = weight_tensor.int_repr().numpy()
+                weight_int8 = weight_tensor.int_iter().numpy()
 
                 # Get bias (if exists)
                 bias_tensor = None

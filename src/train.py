@@ -28,8 +28,9 @@ class MNISTModel(nn.Module):
         return x
 
 
-def load_model(model_path="./result/mnist_model.pth"):
+def load_model(model_path="./result/model/mnist_model.pth"):
     """Load existing model for retraining"""
+
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model = MNISTModel().to(device)
 
@@ -155,8 +156,8 @@ def train_model(resume_training=False, additional_epochs=5):
     print(f"Training completed in {training_time:.2f} seconds")
 
     # Save the model to result folder
-    os.makedirs("./result", exist_ok=True)
-    model_path = "./result/mnist_model.pth"
+    os.makedirs("./result/model", exist_ok=True)
+    model_path = "./result/model/mnist_model.pth"
     torch.save(model.state_dict(), model_path)
     print(f"Model saved as '{model_path}'")
 
@@ -178,7 +179,7 @@ def train_model(resume_training=False, additional_epochs=5):
     plt.legend()
 
     plt.tight_layout()
-    plot_path = "./result/training_history.png"
+    plot_path = "./result/model/training_history.png"
     plt.savefig(plot_path)
     print(f"Training plot saved as '{plot_path}'")
     plt.show()

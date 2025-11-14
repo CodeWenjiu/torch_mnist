@@ -20,10 +20,7 @@ inference:
     @uv run src/main.py inference
 
 evaluate:
-    @uv run src/main.py
-
-quantize:
-    @uv run src/main.py quantize
+    @uv run src/main.py evaluate
 
 quantize-dynamic:
     # Apply dynamic quantization (weights only, activations remain FP32)
@@ -66,3 +63,7 @@ inference_quantized:
 
 extract_param:
     @uv run src/extract_parameters.py
+
+clean:
+    @echo "Cleaning up..."
+    @rm -rf result/

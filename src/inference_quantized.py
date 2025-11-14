@@ -1,3 +1,4 @@
+import os
 import random
 
 import matplotlib.pyplot as plt
@@ -6,6 +7,26 @@ import torch.nn as nn
 import torchvision
 import torchvision.transforms as transforms
 from torch.utils.data import DataLoader
+
+
+def get_model_dir():
+    """Get the model directory path"""
+    return os.path.join("result", "model")
+
+
+def get_dynamic_qua_dir():
+    """Get the dynamic quantization directory path"""
+    return os.path.join("result", "dynamic_qua")
+
+
+def get_static_qua_dir():
+    """Get the static quantization directory path"""
+    return os.path.join("result", "static_qua")
+
+
+def get_data_dir():
+    """Get the data directory path"""
+    return os.path.join("result", "data")
 
 
 class MNISTModel(nn.Module):
@@ -26,7 +47,7 @@ class MNISTModel(nn.Module):
         return x
 
 
-def load_quantized_model(model_path="./result/mnist_model_int8.pth"):
+def load_quantized_model(model_path="./result/dynamic_qua/mnist_model_int8.pth"):
     """Load quantized model using torch.load with weights_only=False"""
     device = torch.device("cpu")  # Quantized models work on CPU
 
@@ -40,7 +61,7 @@ def load_quantized_model(model_path="./result/mnist_model_int8.pth"):
         return None, device
 
 
-def load_fp32_model(model_path="./result/mnist_model.pth"):
+def load_fp32_model(model_path="./result/model/mnist_model.pth"):
     """Load FP32 model for comparison"""
     device = torch.device("cpu")
     model = MNISTModel().to(device)
@@ -204,7 +225,7 @@ def main():
             return
 
         # Default to quantized model
-        model_path = "./result/mnist_model_int8.pth"
+        model_path = "./result/dynamic_qua/mnist_model_int8.pth"
         model_type = "INT8 Quantized"
 
         # Load selected model
@@ -269,7 +290,7 @@ def main():
 
     except FileNotFoundError:
         print(
-            "Error: Quantized model file not found. Please run 'python src/main.py quantize' first."
+            "Error: Quantized model file './result/dynamic_qua/mnist_model_int8.pth' not found. Please run 'just quantize-dynamic' first."
         )
     except Exception as e:
         print(f"Error during inference: {e}")
