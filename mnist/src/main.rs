@@ -1,41 +1,39 @@
-use std::fs::File;
-use std::io::{Read, Result};
+use std::io::Result;
+
+// Include the auto-generated embedded test images
+include!(concat!(env!("OUT_DIR"), "/embedded_images.rs"));
 
 // Fixed-point arithmetic (Q16 format)
 const Q16_SHIFT: u32 = 16;
 
-/// Read binary weight file with shape and scale information
+/// Parse binary weight data with shape and scale information
 ///
-/// File format:
+/// Data format:
 /// - 4 bytes: rows (i32)
 /// - 4 bytes: cols (i32)
 /// - 4 bytes: scale (f32)
 /// - rows * cols bytes: i8 weights
-fn read_weight_binary(filename: &str) -> Result<(Vec<Vec<i8>>, f32)> {
-    let mut file = File::open(filename)?;
-    let mut buffer = Vec::new();
-    file.read_to_end(&mut buffer)?;
-
-    if buffer.len() < 12 {
+fn parse_weight_binary(data: &[u8]) -> Result<(Vec<Vec<i8>>, f32)> {
+    if data.len() < 12 {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidData,
-            "File too small",
+            "Data too small",
         ));
     }
 
     // Read shape (rows, cols)
-    let rows = i32::from_le_bytes(buffer[0..4].try_into().unwrap()) as usize;
-    let cols = i32::from_le_bytes(buffer[4..8].try_into().unwrap()) as usize;
+    let rows = i32::from_le_bytes(data[0..4].try_into().unwrap()) as usize;
+    let cols = i32::from_le_bytes(data[4..8].try_into().unwrap()) as usize;
 
     // Read scale
-    let scale = f32::from_le_bytes(buffer[8..12].try_into().unwrap());
+    let scale = f32::from_le_bytes(data[8..12].try_into().unwrap());
 
     // Read weights
     let expected_size = 12 + rows * cols;
-    if buffer.len() != expected_size {
+    if data.len() != expected_size {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidData,
-            format!("Expected {} bytes, got {}", expected_size, buffer.len()),
+            format!("Expected {} bytes, got {}", expected_size, data.len()),
         ));
     }
 
@@ -43,41 +41,37 @@ fn read_weight_binary(filename: &str) -> Result<(Vec<Vec<i8>>, f32)> {
     for i in 0..rows {
         let start = 12 + i * cols;
         let end = start + cols;
-        let row_weights: Vec<i8> = buffer[start..end].iter().map(|&b| b as i8).collect();
+        let row_weights: Vec<i8> = data[start..end].iter().map(|&b| b as i8).collect();
         weights.push(row_weights);
     }
 
     Ok((weights, scale))
 }
 
-/// Read binary image file with label
+/// Parse binary image data with label
 ///
-/// File format:
+/// Data format:
 /// - 4 bytes: width (u32)
 /// - 4 bytes: height (u32)
 /// - 1 byte: true label (u8)
 /// - 28x28 bytes: image data (row-major order)
-fn read_image_binary(filename: &str) -> Result<(Vec<u8>, u8)> {
-    let mut file = File::open(filename)?;
-    let mut buffer = Vec::new();
-    file.read_to_end(&mut buffer)?;
-
-    if buffer.len() != 8 + 1 + 784 {
+fn parse_image_binary(data: &[u8]) -> Result<(Vec<u8>, u8)> {
+    if data.len() != 8 + 1 + 784 {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidData,
-            format!("Expected 793 bytes, got {}", buffer.len()),
+            format!("Expected 793 bytes, got {}", data.len()),
         ));
     }
 
     // Read dimensions (width, height)
-    let _width = u32::from_le_bytes(buffer[0..4].try_into().unwrap());
-    let _height = u32::from_le_bytes(buffer[4..8].try_into().unwrap());
+    let _width = u32::from_le_bytes(data[0..4].try_into().unwrap());
+    let _height = u32::from_le_bytes(data[4..8].try_into().unwrap());
 
     // Read true label
-    let true_label = buffer[8];
+    let true_label = data[8];
 
     // Read image data
-    let image_data: Vec<u8> = buffer[9..].to_vec();
+    let image_data: Vec<u8> = data[9..].to_vec();
 
     Ok((image_data, true_label))
 }
@@ -247,19 +241,24 @@ macro_rules! scale_to_q16 {
 }
 
 fn main() -> Result<()> {
-    println!("MNIST Pure INT8 Implementation - Rust Version");
-    println!("=============================================\n");
+    println!("MNIST Pure INT8 Implementation - Embedded Rust Version");
+    println!("=====================================================\n");
 
     // Print quantization information
     println!("Quantization Configuration:");
     println!("  Fixed-point format: Q{}\n", Q16_SHIFT);
 
-    // Load weights
-    println!("Loading model weights...");
+    // Load weights from embedded binary data
+    println!("Loading embedded model weights...");
 
-    let (fc1_weights, fc1_scale) = read_weight_binary("../result/model/fc1_weight.bin")?;
-    let (fc2_weights, fc2_scale) = read_weight_binary("../result/model/fc2_weight.bin")?;
-    let (fc3_weights, fc3_scale) = read_weight_binary("../result/model/fc3_weight.bin")?;
+    // Include weights as embedded binary data
+    let fc1_weight_data = include_bytes!("../../result/model/fc1_weight.bin");
+    let fc2_weight_data = include_bytes!("../../result/model/fc2_weight.bin");
+    let fc3_weight_data = include_bytes!("../../result/model/fc3_weight.bin");
+
+    let (fc1_weights, fc1_scale) = parse_weight_binary(fc1_weight_data)?;
+    let (fc2_weights, fc2_scale) = parse_weight_binary(fc2_weight_data)?;
+    let (fc3_weights, fc3_scale) = parse_weight_binary(fc3_weight_data)?;
 
     println!("Model weights loaded successfully!");
     println!(
@@ -293,32 +292,21 @@ fn main() -> Result<()> {
     println!("  FC3_SCALE: {:.6} -> Q16: {}", fc3_scale, fc3_scale_q16);
     println!();
 
-    // Test images
-    let test_images = [
-        "../result/comprehensive_test_images/test_image_00001.bin",
-        "../result/comprehensive_test_images/test_image_00002.bin",
-        "../result/comprehensive_test_images/test_image_00003.bin",
-        "../result/comprehensive_test_images/test_image_00004.bin",
-        "../result/comprehensive_test_images/test_image_00005.bin",
-        "../result/comprehensive_test_images/test_image_00006.bin",
-        "../result/comprehensive_test_images/test_image_00007.bin",
-        "../result/comprehensive_test_images/test_image_00008.bin",
-        "../result/comprehensive_test_images/test_image_00009.bin",
-    ];
+    // Use auto-generated embedded test images
+    let test_images_data = EMBEDDED_TEST_IMAGES;
 
-    let total_images = test_images.len();
+    let total_images = test_images_data.len();
     let mut correct_predictions = 0;
 
-    println!("Testing with {} images...\n", total_images);
+    println!("Testing with {} embedded images...\n", total_images);
 
-    for (img_idx, image_path) in test_images.iter().enumerate() {
+    for (img_idx, image_data_bytes) in test_images_data.iter().enumerate() {
         println!("=== Test Image {} ===", img_idx + 1);
-        println!("Image: {}", image_path);
 
-        let (image_data, true_label) = read_image_binary(image_path)?;
+        let (image_data, true_label) = parse_image_binary(*image_data_bytes)?;
         println!("True label: {}", true_label);
 
-        // Run pure INT8 inference
+        // Run pure INT8 inference with embedded weights
         let predicted_digit = mnist_inference_pure_int8(
             &fc1_weights,
             &fc2_weights,
