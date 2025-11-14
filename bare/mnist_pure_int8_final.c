@@ -361,9 +361,15 @@ int main() {
 
     // Test images
     const char* test_images[] = {
-        "../result/test_images/test_image_02210.bin",
-        "../result/test_images/test_image_09109.bin",
-        "../result/test_images/test_image_09213.bin",
+        "../result/comprehensive_test_images/test_image_00001.bin",
+        "../result/comprehensive_test_images/test_image_00002.bin",
+        "../result/comprehensive_test_images/test_image_00003.bin",
+        "../result/comprehensive_test_images/test_image_00004.bin",
+        "../result/comprehensive_test_images/test_image_00005.bin",
+        "../result/comprehensive_test_images/test_image_00006.bin",
+        "../result/comprehensive_test_images/test_image_00007.bin",
+        "../result/comprehensive_test_images/test_image_00008.bin",
+        "../result/comprehensive_test_images/test_image_00009.bin",
     };
 
     int total_images = sizeof(test_images) / sizeof(test_images[0]);
