@@ -17,3 +17,6 @@ quantize:
 
 inference_quantized:
     @uv run src/inference_quantized.py
+
+extract_param:
+    @uv run src/extract_parameters.py
